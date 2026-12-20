@@ -13,6 +13,13 @@ class ConfigError(Exception):
     pass
 
 
+def env_bool(name: str, default: bool) -> bool:
+    value = env(name, str(default)).lower()
+    if value not in {"true", "false", "1", "0", "yes", "no"}:
+        raise ConfigError(f"{name} must be true or false")
+    return value in {"true", "1", "yes"}
+
+
 def env(name: str, default: str | None = None) -> str | None:
     path = os.environ.get(f"{name}_FILE")
     if path:
@@ -35,6 +42,8 @@ class Settings:
     log_level: str
     log_format: str
     password_min_length: int
+    password_require_symbol: bool
+    create_schema_on_startup: bool
 
     @property
     def db_engine(self) -> str:
@@ -85,5 +94,7 @@ def load_settings() -> Settings:
         secret_key=secret_key,
         log_level=(env("LOG_LEVEL", "INFO") or "INFO").upper(),
         log_format=(env("LOG_FORMAT", "json") or "json").lower(),
-        password_min_length=int(env("PASSWORD_MIN_LENGTH", "12") or 12),
+        password_min_length=int(env("PASSWORD_MIN_LENGTH", "15") or 15),
+        password_require_symbol=env_bool("PASSWORD_REQUIRE_SYMBOL", False),
+        create_schema_on_startup=env_bool("CREATE_SCHEMA_ON_STARTUP", True),
     )

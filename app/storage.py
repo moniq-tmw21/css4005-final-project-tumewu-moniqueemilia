@@ -6,6 +6,7 @@ project requires. boto3 also honours AWS_ENDPOINT_URL (moto, MinIO...).
 """
 
 from pathlib import Path
+from urllib.parse import quote
 
 
 class LocalStorage:
@@ -37,6 +38,17 @@ class S3Storage:
 
     def get(self, key: str) -> bytes:
         return self.client.get_object(Bucket=self.bucket, Key=key)["Body"].read()
+
+    def presigned_download(self, key: str, filename: str) -> str:
+        return self.client.generate_presigned_url(
+            "get_object",
+            Params={
+                "Bucket": self.bucket,
+                "Key": key,
+                "ResponseContentDisposition": "attachment; filename*=UTF-8''" + quote(filename, safe=""),
+            },
+            ExpiresIn=60,
+        )
 
     def check(self) -> bool:
         try:

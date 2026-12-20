@@ -1,0 +1,203 @@
+# STARTER MANIFEST: render deployment-specific values before applying.
+# Replace ECR_IMAGE, DB_HOST, FILES_BUCKET and AWS_REGION explicitly.
+# Create parking-secrets and ecr-pull securely at deployment time.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: parking-permits
+  labels:
+    Project: ci-tumewu-moniqueemil-2791
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: parking-config
+  namespace: parking-permits
+  labels:
+    Project: ci-tumewu-moniqueemil-2791
+data:
+  APP_NAME: "Parking permits"
+  APP_OWNER: "Monique Emilia Tumewu (S26078852)"
+  APP_VERSION: "dev"
+  DB_URL: "postgresql+psycopg://app_rw:${DB_PASSWORD}@DB_HOST:5432/campus"
+  CREATE_SCHEMA_ON_STARTUP: "false"
+  STORAGE_BACKEND: "s3"
+  BUCKET: "FILES_BUCKET"
+  AWS_DEFAULT_REGION: "AWS_REGION"
+  LOG_FORMAT: "json"
+  LOG_LEVEL: "INFO"
+  PASSWORD_MIN_LENGTH: "15"
+  PASSWORD_REQUIRE_SYMBOL: "false"
+  DB_PASSWORD_FILE: /run/private/DB_PASSWORD
+  SECRET_KEY_FILE: /run/private/SECRET_KEY
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: parking-permits
+  namespace: parking-permits
+  labels:
+    Project: ci-tumewu-moniqueemil-2791
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: parking-permits
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: parking-permits
+        Project: ci-tumewu-moniqueemil-2791
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: ecr-pull
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: parking-permits
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: parking-permits
+      initContainers:
+        - name: install-secret-files
+          image: ECR_IMAGE
+          command: ["/bin/sh", "-ec", "umask 077; cp /run/source/DB_PASSWORD /run/private/DB_PASSWORD; cp /run/source/SECRET_KEY /run/private/SECRET_KEY; chmod 0400 /run/private/*"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: source-secrets
+              mountPath: /run/source
+              readOnly: true
+            - name: private-secrets
+              mountPath: /run/private
+      containers:
+        - name: app
+          image: ECR_IMAGE
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: parking-config
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            failureThreshold: 30
+            periodSeconds: 3
+          volumeMounts:
+            - name: private-secrets
+              mountPath: /run/private
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: source-secrets
+          secret:
+            secretName: parking-secrets
+            defaultMode: 288 # decimal representation of 0440; only init container mounts it
+        - name: private-secrets
+          emptyDir:
+            medium: Memory
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: parking-permits
+  namespace: parking-permits
+  labels:
+    Project: ci-tumewu-moniqueemil-2791
+spec:
+  type: NodePort
+  externalTrafficPolicy: Cluster
+  selector:
+    app: parking-permits
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      nodePort: 30080
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: parking-permits
+  namespace: parking-permits
+  labels:
+    Project: ci-tumewu-moniqueemil-2791
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: parking-permits
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: parking-permits
+  namespace: parking-permits
+  labels:
+    Project: ci-tumewu-moniqueemil-2791
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: parking-permits

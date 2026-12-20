@@ -1,0 +1,3 @@
+# ADR 002 — Self-hosted PostgreSQL and streaming replication
+
+Status: proposed. The personal variant requires PostgreSQL. Use distinct private-zone VM roles, durable encrypted EBS data volumes, an admin-owned schema, DML-only app_rw, read-only app_ro, and a separate replication role. Stream WAL, archive recoverable WAL to S3 and schedule base/logical backups to meet 15-minute RPO. Monitor lag and test recovery; without verified WAL restore, replication alone is not a backup. A manual failover runbook will target RTO under 4 hours. Avoid RDS because the rubric requires practicing the VM/DB operations.

@@ -15,6 +15,9 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("STORAGE_BACKEND", "local")
     monkeypatch.setenv("BUCKET", str(tmp_path / "uploads"))
     monkeypatch.setenv("APP_OWNER", "Test Student 123")
+    monkeypatch.setenv("APP_NAME", "Parking permits")
+    monkeypatch.setenv("PASSWORD_MIN_LENGTH", "15")
+    monkeypatch.setenv("PASSWORD_REQUIRE_SYMBOL", "false")
     with TestClient(create_app()) as c:
         yield c
 
@@ -30,16 +33,17 @@ def test_home_and_info_show_owner(client):
     assert "Test Student 123" in client.get("/").text
     info = client.get("/info").json()
     assert info["owner"] == "Test Student 123"
+    assert info["app"] == "Parking permits"
     assert info["db_engine"] == "sqlite"
 
 
 def test_items_crud(client):
-    r = client.post("/api/items", json={"title": "Lab 1", "description": "docker"})
+    r = client.post("/api/items", json={"title": "Permit KZ-123ABC", "description": "Student; valid through semester"})
     assert r.status_code == 201
     item_id = r.json()["id"]
-    assert client.get(f"/api/items/{item_id}").json()["title"] == "Lab 1"
-    r = client.put(f"/api/items/{item_id}", json={"title": "Lab 1 v2"})
-    assert r.json()["title"] == "Lab 1 v2"
+    assert client.get(f"/api/items/{item_id}").json()["title"] == "Permit KZ-123ABC"
+    r = client.put(f"/api/items/{item_id}", json={"title": "Permit KZ-123ABC renewed"})
+    assert r.json()["title"] == "Permit KZ-123ABC renewed"
     assert len(client.get("/api/items").json()) == 1
     assert client.delete(f"/api/items/{item_id}").status_code == 204
     assert client.get(f"/api/items/{item_id}").status_code == 404
@@ -65,7 +69,13 @@ def test_password_checker(client):
     assert weak["ok"] is False
     assert weak["rules"]["not_common"] is False
     assert check_password("Str0ng!Passw0rd#2026")["ok"] is True
-    assert check_password("Short1!", min_length=12)["rules"]["min_length"] is False
+    assert check_password("Short1!", min_length=15)["rules"]["min_length"] is False
+    result = client.post("/api/admin/check-password", json={"password": "PermitPass2026X"}).json()
+    assert result["ok"] is True
+    assert result["min_length"] == 15
+    assert result["require_symbol"] is False
+    assert check_password("PermitPass2026X", require_symbol=True)["ok"] is False
+    assert not check_password("PermitPass2026", min_length=15)["ok"]
 
 
 def test_secret_key_required(monkeypatch):
@@ -86,3 +96,21 @@ def test_secrets_from_files(tmp_path, monkeypatch):
     assert s.secret_key == GOOD_KEY
     assert s.db_url == "postgresql+psycopg://app_rw:p%40ss%2Fword@db:5432/campus"
     assert s.db_engine == "postgresql"
+
+
+def test_s3_presigned_download_options():
+    from app.storage import S3Storage
+
+    class FakeClient:
+        def generate_presigned_url(self, operation, Params, ExpiresIn):
+            assert operation == "get_object"
+            assert Params["Bucket"] == "private-test-bucket"
+            assert Params["Key"] == "items/1/permit"
+            assert Params["ResponseContentDisposition"].endswith("permit%20form.pdf")
+            assert ExpiresIn == 60
+            return "https://example.test/signed"
+
+    storage = S3Storage.__new__(S3Storage)
+    storage.bucket = "private-test-bucket"
+    storage.client = FakeClient()
+    assert storage.presigned_download("items/1/permit", "permit form.pdf") == "https://example.test/signed"

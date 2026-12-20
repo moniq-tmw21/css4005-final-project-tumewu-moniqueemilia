@@ -1,0 +1,16 @@
+variable "resource_prefix" { type = string }
+variable "region" { type = string }
+variable "ami_id" { type = string }
+variable "instance_profile" { type = string }
+variable "subnet_ids" { type = list(string) }
+variable "availability_zones" { type = list(string) }
+variable "app_cidrs" { type = list(string) }
+variable "primary_ip" { type = string }
+variable "replica_ip" { type = string }
+variable "security_group" { type = string }
+variable "backup_bucket" { type = string }
+variable "retention_days" { type = number }
+variable "min_password_length" { type = number }
+variable "require_password_symbol" { type = bool }
+variable "common_bootstrap" { type = string }
+variable "role_sql" { type = string }

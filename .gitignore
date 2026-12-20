@@ -18,3 +18,9 @@ data/
 # keys
 *.pem
 *.key
+
+# Required non-secret personal variant configuration.
+!terraform/terraform.tfvars
+# Local plans can include generated secrets.
+*.tfplan
+*.plan
