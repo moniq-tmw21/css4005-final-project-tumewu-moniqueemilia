@@ -40,6 +40,7 @@ metadata:
     Project: ci-tumewu-moniqueemil-2791
 spec:
   replicas: 2
+  minReadySeconds: 5
   selector:
     matchLabels:
       app: parking-permits
@@ -55,6 +56,7 @@ spec:
         Project: ci-tumewu-moniqueemil-2791
     spec:
       automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 45
       imagePullSecrets:
         - name: ecr-pull
       securityContext:
@@ -75,12 +77,20 @@ spec:
         - maxSkew: 1
           topologyKey: topology.kubernetes.io/zone
           whenUnsatisfiable: ScheduleAnyway
+          nodeAffinityPolicy: Honor
+          nodeTaintsPolicy: Honor
+          matchLabelKeys:
+            - pod-template-hash
           labelSelector:
             matchLabels:
               app: parking-permits
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
           whenUnsatisfiable: ScheduleAnyway
+          nodeAffinityPolicy: Honor
+          nodeTaintsPolicy: Honor
+          matchLabelKeys:
+            - pod-template-hash
           labelSelector:
             matchLabels:
               app: parking-permits
@@ -102,6 +112,10 @@ spec:
       containers:
         - name: app
           image: ECR_IMAGE
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sh", "-c", "sleep 15"]
           ports:
             - name: http
               containerPort: 8000
