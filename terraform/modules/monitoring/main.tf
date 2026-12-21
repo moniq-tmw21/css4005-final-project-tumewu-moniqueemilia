@@ -85,7 +85,7 @@ resource "aws_cloudwatch_metric_alarm" "latency" {
 resource "aws_cloudwatch_dashboard" "platform" {
   dashboard_name = "${var.resource_prefix}-dashboard"
   dashboard_body = jsonencode({
-    widgets = [
+    widgets = concat([
       { type = "metric", x = 0, y = 0, width = 12, height = 6,
         properties = { region = data.aws_region.current.name, title = "ALB request rate and 5xx", metrics = [
           ["AWS/ApplicationELB", "RequestCount", "LoadBalancer", var.alb_suffix, { stat = "Sum" }],
@@ -109,6 +109,6 @@ resource "aws_cloudwatch_dashboard" "platform" {
           ["AWS/AutoScaling", "GroupInServiceInstances", "AutoScalingGroupName", var.asg_name]
         ], period = 60, view = "timeSeries" }
       }
-    ]
+    ], local.custom_metric_widgets)
   })
 }
