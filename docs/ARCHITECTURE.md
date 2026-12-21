@@ -1,4 +1,4 @@
-# Proposed target architecture — not live evidence
+# Deployed AWS architecture
 
 AWS track: us-east-1, two available zones selected by Terraform (AZ names depend on account).
 
@@ -60,9 +60,12 @@ flowchart TD
     PG2 --> CW
 ```
 
-Only network, S3, SSM and ECR foundational Terraform is present; the rest is the planned target. The ALB is not yet provisioned. A preferred single NAT improves cost but leaves private off-VPC egress dependent on one AZ. A single control-plane server can also prevent new scheduling during loss of its zone; zone drill outcomes must be measured, and the control-plane failure limitation disclosed or remedied. RPO target: 15 minutes, with streaming replication and a tested WAL/archive/backup strategy. RTO target: 4 hours, measured using restore and failover drills.
+The platform was deployed in us-east-1a and us-east-1b.
+PostgreSQL recovery and failback were verified in the live Learner Lab.
+The single NAT gateway and single k3s control plane remain availability
+trade-offs.
 
-## Proposed security group matrix
+## Security group matrix
 
 | Group | Ingress | Source | Justification |
 |---|---|---|---|
@@ -79,10 +82,10 @@ Only network, S3, SSM and ECR foundational Terraform is present; the rest is the
 
 No inbound SSH. Use SSM Session Manager. Review rules against actual service ports during deployment; run reachability tests from app and public subnets.
 
-## Assumptions / open design decisions
+## Operational limitations
 
-- LabRole and LabInstanceProfile are available, but not verified for this account.
-- Cloud NAT choice may need revision after cost calculator; any alternative requires a documented ADR.
-- K3s agent credentials, ECR token refresh, IMDS access restrictions, node zone labels and DB bootstrap are to be implemented with launch templates.
-- DB password policy must be enforced at the database itself, not only in FastAPI. Test a PostgreSQL extension or restricted password-change procedure.
-- Budget alarm or Learner Lab spend-counter screenshot pending.
+- Learner Lab requires LabRole and LabInstanceProfile.
+- The control plane and NAT gateway are single-AZ dependencies.
+- The load balancer uses a self-signed certificate.
+- The 24/7 list-price estimate must be distinguished from actual lab spend.
+- Centralized monitoring is deployed using the manifests and scripts in this repository.

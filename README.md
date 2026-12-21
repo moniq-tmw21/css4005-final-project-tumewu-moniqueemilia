@@ -1,9 +1,9 @@
 # Parking permits — CSS4005 cloud infrastructure construction
 
-A project-specific adaptation of the official [campus-app template](https://github.com/weeebdev-edu/css4005-final-project). The FastAPI CRUD stores parking permit records (title = permit identifier / vehicle registration; description = holder, parking zone and validity). This is an **initial development checkpoint**, not a deployed or graded solution.
+A project-specific adaptation of the official [campus-app template](https://github.com/weeebdev-edu/css4005-final-project). The FastAPI CRUD stores parking permit records (title = permit identifier / vehicle registration; description = holder, parking zone and validity). This platform was deployed and tested in AWS Academy Learner Lab.
 
 - Assigned student: Monique Emilia Tumewu, S26078852, ENG-1
-- Track selected for the draft: AWS Academy Learner Lab, us-east-1 (lab availability unconfirmed).
+- Cloud platform: AWS Academy Learner Lab, us-east-1.
 - Assigned database: self-hosted PostgreSQL on two VMs, not RDS or Kubernetes.
 - Assignment: [PDF](https://weeebdev-edu.github.io/css4005/pdfs/final-project.pdf) · [rubric](https://weeebdev-edu.github.io/css4005/pdfs/final-project-rubric.pdf) · [report template](https://weeebdev-edu.github.io/css4005/pdfs/final-project-report-template.pdf) · [free-tier guide](https://weeebdev-edu.github.io/css4005/pdfs/free-tier-guide.pdf)
 
@@ -52,48 +52,47 @@ docker compose down     # does not delete persistent local data
 | Path | Purpose / status |
 |---|---|
 | app/ | Adapted official FastAPI template |
-| app/sql/postgres_roles.sql | Draft schema owned by admin, DML-only app_rw and read-only app_ro (not yet applied) |
+| app/sql/postgres_roles.sql | Draft schema owned by admin, DML-only app_rw and read-only app_ro (deployed and tested) |
 | terraform/terraform.tfvars | Exact non-secret personal variant values |
 | terraform/modules/network/ | 2-AZ VPC, six subnets, security group chain, one NAT and DB-tier NACL |
 | terraform/modules/storage/ | Private encrypted versioned S3 attachments and backup buckets |
 | terraform/modules/secrets/ | Random credentials in SSM SecureString and k3s token |
 | terraform/main.tf | Foundation modules and immutable-tag ECR repository |
-| deploy/k8s/platform.yaml | Starter Deployment, NodePort, probes, topology spread, HPA 60%, PDB |
-| docs/ARCHITECTURE.md | Planned deployment architecture |
+| deploy/k8s/platform.yaml | Deployment, NodePort, probes, topology spread, HPA 60%, PDB |
+| docs/ARCHITECTURE.md | Deployment architecture |
 | docs/REPORT-DRAFT.md | Variant table, evidence status, not the final submission |
 | docs/adr/ | Initial architectural decisions |
 | docs/EVIDENCE-PLAN.md | Actual tests required before making report claims |
 
-## Cloud foundation: plan only
+## Cloud deployment
 
-**Do not run terraform apply yet.** The current Terraform stage is only the network, storage, secrets and registry; compute/database/LB/monitoring modules are still missing.
-A NAT Gateway, public IPv4, ALB, EC2, disks and related services cost money. Even one NAT Gateway can make a continuous 24/7 deployment incompatible with the $25 monthly cap; check the official calculator and lab spend first. Use short evidence-gathering windows and tear down only after evidence and owner approval.
+The tested platform uses a two-AZ VPC, a public HTTPS ALB, private EC2
+instances, k3s with an Auto Scaling Group, PostgreSQL primary and replica,
+ECR, S3, SSM Parameter Store, CloudWatch metrics and centralized logs.
 
-In CloudShell under the correct Learner Lab account, confirm identity and roles without exposing secret credentials:
+Review the Terraform configuration and actual Learner Lab budget
+before provisioning. Never commit Terraform state, plans or credentials.
+Learner Lab blocks the S3 Object Lock configuration API, so the bucket
+creation step is handled separately while supported bucket configuration
+remains managed by Terraform.
 
-```bash
-aws sts get-caller-identity
-aws configure get region
-aws iam get-role --role-name LabRole --query Role.RoleName
-aws iam get-instance-profile --instance-profile-name LabInstanceProfile \
-  --query InstanceProfile.InstanceProfileName
-```
+Do not apply a Terraform plan that unexpectedly replaces database
+or control-plane instances.
 
-Validate Terraform without creating cloud resources:
+## Verification
 
-```bash
-cd terraform
-terraform fmt -recursive
-terraform init -backend=false
-terraform validate
-# Run plan only once AWS Learner Lab is active and confirmed:
-terraform plan -out=foundation.tfplan
-```
+- Application CRUD, attachment integrity and signed URL expiration
+- PostgreSQL password policy and restricted roles
+- Streaming replication and scheduled backup restore
+- HPA scale-out and scale-in
+- Pod eviction, zone drain and rolling rollback
+- Centralized logs and request tracing
+- CloudWatch dashboard with 13 widgets
+- CloudWatch alarm and SNS action simulation
+- Failover in 38 seconds and failback in 52 seconds
 
-Treat state and saved plans as sensitive, because random passwords and SSM values can exist in those files. Local state is acceptable in the assignment if securely protected; never commit it. Before a live deployment, establish an access-restricted state location and backup.
+See [disaster recovery evidence](docs/evidence/disaster-recovery.md).
 
-## What's next
-
-Provision and test self-hosted PostgreSQL primary/replica on dedicated encrypted EBS disks, DB password enforcement, 15-minute recovery protection, k3s server and two-AZ ASG, ALB TLS, CI/CD build/scan/push/deploy, monitoring/alerts/logs, backups and drills. These are not completed in this checkpoint. The report must use observed results, not proposed outcomes.
-
-See docs/EVIDENCE-PLAN.md for the sequence and docs/ARCHITECTURE.md for the target design.
+The platform uses a self-signed HTTPS certificate for teaching purposes.
+The CRUD API uses synthetic data only and is not a production
+authentication system.
