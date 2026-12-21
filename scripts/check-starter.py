@@ -30,10 +30,7 @@ EXPECTED = {
 
 def run() -> None:
     raw = (ROOT / "terraform/terraform.tfvars").read_text()
-    values = {
-        key: json.loads(value)
-        for key, value in re.findall(r"^([a-z_0-9]+)\s*=\s*(.+)$", raw, re.MULTILINE)
-    }
+    values = {key: json.loads(value) for key, value in re.findall(r"^([a-z_0-9]+)\s*=\s*(.+)$", raw, re.MULTILINE)}
     assert values == EXPECTED, "Variant mismatch"
     print("PASS: all 16 personal variant fields and region")
     network = ipaddress.ip_network(values["vpc_cidr"])
