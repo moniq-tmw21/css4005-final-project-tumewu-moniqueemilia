@@ -15,11 +15,29 @@ TAG=$1
 export AWS_DEFAULT_REGION=us-east-1 AWS_REGION=us-east-1
 PROJECT=ci-tumewu-moniqueemil-2791
 out() { terraform -chdir="$TF" output -raw "$1"; }
-ECR=$(out ecr_repository_url)
+if [ "${DEPLOY_DISCOVERY:-0}" = 1 ]; then
+  ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+
+  discover() {
+    aws ec2 describe-instances       --filters       "Name=tag:Project,Values=$PROJECT"       "Name=tag:Name,Values=$PROJECT-$1"       "Name=instance-state-name,Values=running"       --query "Reservations[].Instances[].$2"       --output json |
+      jq -er 'if length == 1 then .[0] else error("Expected exactly one instance") end'
+  }
+
+  ECR=$(aws ecr describe-repositories     --repository-names "$PROJECT-app"     --query 'repositories[0].repositoryUri' --output text)
+
+  DB=$(discover postgres-primary PrivateIpAddress)
+  SERVER=$(discover k3s-server InstanceId)
+  BUCKET="$PROJECT-files-$ACCOUNT"
+
+  aws s3api head-bucket --bucket "$BUCKET" >/dev/null
+else
+  ECR=$(out ecr_repository_url)
+  DB=$(out postgres_primary_ip)
+  BUCKET=$(out attachments_bucket)
+  SERVER=$(out k3s_server_id)
+fi
+
 IMAGE="$ECR:$TAG"
-DB=$(out postgres_primary_ip)
-BUCKET=$(out attachments_bucket)
-SERVER=$(out k3s_server_id)
 aws ecr describe-images --repository-name "${ECR#*/}" --image-ids imageTag="$TAG" --query 'imageDetails[0].imageDigest' --output text
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
