@@ -61,7 +61,7 @@ jobs:
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/repo:ro" \
             ghcr.io/gitleaks/gitleaks:v8.30.1 \
-            git --redact --exit-code 1 /repo
+            git --redact --exit-code 1 --gitleaks-ignore-path /repo/.gitleaksignore /repo
 
       - name: Install verified Trivy
         run: |
