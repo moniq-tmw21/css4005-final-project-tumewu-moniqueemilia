@@ -18,7 +18,22 @@ metrics = []
 
 
 def run(args):
-    return subprocess.check_output(args, text=True, timeout=25).strip()
+    executables = {
+        "k3s": "/usr/local/bin/k3s",
+        "aws": "/usr/local/bin/aws",
+        "runuser": "/usr/sbin/runuser",
+        "df": "/usr/bin/df",
+    }
+    if not args or args[0] not in executables:
+        raise ValueError("Executable is not allowlisted")
+
+    # Arguments are constructed internally; no shell or user commands.
+    return subprocess.check_output(  # noqa: S603
+        [executables[args[0]], *args[1:]],
+        text=True,
+        timeout=25,
+        shell=False,
+    ).strip()
 
 
 def emit(name, value, unit="Count"):
