@@ -30,7 +30,7 @@ source, target, image, db, bucket, tag=sys.argv[1:]
 text=Path(source).read_text()
 for key,value in {"ECR_IMAGE":image,"DB_HOST":db,"FILES_BUCKET":bucket,"AWS_REGION":"us-east-1"}.items():
     text=text.replace(key,value)
-text=text.replace(":5432/campus"",":5432/campus?sslmode=require"")
+text=text.replace(':5432/campus"', ':5432/campus?sslmode=require"')
 text=text.replace('APP_VERSION: "dev"',f'APP_VERSION: "{tag}"\n  GIT_SHA: "{tag}"')
 Path(target).write_text(text)
 PY
@@ -56,7 +56,7 @@ k3s kubectl -n parking-permits rollout status deployment/parking-permits --timeo
 k3s kubectl -n parking-permits get pods -o wide
 k3s kubectl -n parking-permits get hpa
 """
-print(json.dumps({"commands":[script],"executionTimeout":["900"]}))
+print(json.dumps({"commands":["/bin/bash -s <<'PARKING_DEPLOY_SCRIPT'\n"+script+"\nPARKING_DEPLOY_SCRIPT"],"executionTimeout":["900"]}))
 PY
 COMMAND=$(aws ssm send-command --instance-ids "$SERVER" --document-name AWS-RunShellScript \
   --parameters "file://$temp/command.json" --query Command.CommandId --output text)
