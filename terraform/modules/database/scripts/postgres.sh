@@ -1,4 +1,14 @@
 retry apt-get install -y postgresql-16 postgresql-server-dev-16 build-essential openssl
+
+# Allow the PostgreSQL archiver to execute the root-owned AWS CLI.
+AWS_BIN=$(command -v aws)
+case "$(readlink -f "$AWS_BIN")" in
+  /usr/local/aws-cli/v2/*/dist/aws)
+    chgrp -R postgres /usr/local/aws-cli
+    chmod -R g+rX,g-w,o-w /usr/local/aws-cli
+    ;;
+esac
+runuser -u postgres -- "$AWS_BIN" --version >/dev/null
 PGVER=16
 systemctl stop postgresql.service
 # Wait for the separate explicitly identified EBS volume, not an arbitrary disk.
@@ -130,6 +140,7 @@ cat >/usr/local/sbin/parking-archive-wal <<'SH'
 set -euo pipefail
 source /etc/default/parking-db
 export AWS_DEFAULT_REGION="$REGION"
+export PATH=/usr/local/bin:/usr/bin:/bin
 # WAL segment name includes timeline. S3 checksums and versioning provide storage evidence.
 aws s3 cp "$1" "s3://$BACKUP_BUCKET/wal/$2" --only-show-errors --no-progress
 SH
