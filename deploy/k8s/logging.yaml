@@ -1,0 +1,108 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: parking-observability
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fluent-bit-config
+  namespace: parking-observability
+data:
+  fluent-bit.conf: |
+    [SERVICE]
+        Flush         5
+        Log_Level     info
+
+    [INPUT]
+        Name              tail
+        Path              /var/log/containers/*_parking-permits_app-*.log
+        Tag               parking.*
+        multiline.parser  cri
+        DB                /state/parking.db
+        Read_from_Head    Off
+        Mem_Buf_Limit     10MB
+        Skip_Long_Lines   On
+        Refresh_Interval  5
+
+    [FILTER]
+        Name   grep
+        Match  parking.*
+        Regex  log "msg":[[:space:]]*"request"
+
+    [OUTPUT]
+        Name               cloudwatch_logs
+        Match              parking.*
+        region             us-east-1
+        log_group_name     /ci-tumewu-moniqueemil-2791/app
+        log_stream_prefix  pod-
+        log_key            log
+        auto_create_group  false
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: parking-fluent-bit
+  namespace: parking-observability
+spec:
+  selector:
+    matchLabels:
+      app: parking-fluent-bit
+  template:
+    metadata:
+      labels:
+        app: parking-fluent-bit
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        Project: ci-tumewu-moniqueemil-2791
+      containers:
+        - name: fluent-bit
+          image: public.ecr.aws/aws-observability/aws-for-fluent-bit@sha256:f7c79e98e06c618556035434b112680503b7d255d811107c48f85262e31414e4
+          command:
+            - /fluent-bit/bin/fluent-bit
+          args:
+            - -c
+            - /config/fluent-bit.conf
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 25m
+              memory: 40Mi
+            limits:
+              cpu: 150m
+              memory: 128Mi
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: containers
+              mountPath: /var/log/containers
+              readOnly: true
+            - name: pods
+              mountPath: /var/log/pods
+              readOnly: true
+            - name: state
+              mountPath: /state
+      volumes:
+        - name: config
+          configMap:
+            name: fluent-bit-config
+        - name: containers
+          hostPath:
+            path: /var/log/containers
+            type: Directory
+        - name: pods
+          hostPath:
+            path: /var/log/pods
+            type: Directory
+        - name: state
+          hostPath:
+            path: /var/lib/parking-fluent-bit
+            type: DirectoryOrCreate
